@@ -1,0 +1,1541 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>แบบฝึกพิมพ์ — ฝึกพิมพ์ตัวอักษร คำ และประโยค (ต้องกด Shift)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    font-family: 'Sarabun', sans-serif;
+    background: linear-gradient(135deg,#eef2ff,#f8fafc 60%);
+    margin: 0;
+    padding: 24px 16px 60px;
+    color: #1e293b;
+  }
+  .wrap { max-width: 900px; margin: 0 auto; }
+  h1 { text-align:center; font-size: 1.7rem; margin-bottom: 4px; color:#312e81; }
+  .subtitle { text-align:center; color:#64748b; margin-bottom: 20px; font-size:0.95rem; }
+
+  .card {
+    background:#fff; border-radius: 16px; padding: 20px 24px;
+    box-shadow: 0 4px 16px rgba(30,41,59,0.08); margin-bottom: 18px;
+  }
+
+  /* Reference table */
+  table.ref { width:100%; border-collapse: collapse; font-size:0.88rem; }
+  table.ref th, table.ref td { padding:6px 8px; text-align:center; border-bottom:1px solid #e2e8f0; }
+  table.ref th { color:#475569; font-weight:600; }
+  table.ref td.example { text-align:left; color:#475569; font-size:0.84rem; }
+  .badge-shift { background:#eef2ff; color:#4338ca; border-radius:6px; padding:2px 8px; font-weight:600; }
+
+  /* Practice area */
+  .category-label {
+    text-align:center; font-weight:700; font-size:0.95rem; color:#4338ca;
+    background:#eef2ff; border-radius:20px; padding:4px 14px; display:table; margin:0 auto 12px;
+  }
+  .practice-top { display:flex; align-items:center; justify-content:center; }
+  .target-word {
+    font-size: 4rem; font-weight:700; min-width:320px; min-height:190px;
+    padding: 18px 56px;
+    display:flex; align-items:center; justify-content:center;
+    border-radius:24px; background:#f1f5f9; color:#312e81;
+    border: 4px solid #c7d2fe; transition: border-color .15s ease, background .15s ease, box-shadow .15s ease;
+    letter-spacing: 1px; cursor:text; outline:none;
+  }
+  .target-word:focus, .target-word.kb-active { box-shadow:0 0 0 4px rgba(99,102,241,0.25); }
+  .target-word.flash-correct { background:#dcfce7; border-color:#22c55e; }
+  .target-word.flash-wrong { background:#fee2e2; border-color:#ef4444; }
+  .target-word .ch { transition: color .1s ease; position:relative; top:0; }
+  .target-word .ch.typed { color:#16a34a; }
+  .target-word .ch.pending { color:#c7d2fe; }
+  .target-word .ch.current { color:#312e81; }
+  .target-word .ch.current::after {
+    content:''; position:absolute; left:0; right:0; bottom:-8px; height:4px;
+    background:#6366f1; border-radius:2px;
+  }
+  /* Sentence practice box: same coloring logic as .target-word, but a
+     left-aligned wrapping paragraph instead of one big centered word. */
+  .target-text {
+    font-size: 1.5rem; font-weight:600; width:100%; line-height:2.2;
+    padding: 20px 26px;
+    border-radius:24px; background:#f1f5f9; color:#312e81;
+    border: 4px solid #c7d2fe; transition: border-color .15s ease, background .15s ease, box-shadow .15s ease;
+    cursor:text; outline:none;
+  }
+  .target-text:focus, .target-text.kb-active { box-shadow:0 0 0 4px rgba(99,102,241,0.25); }
+  .target-text.flash-correct { background:#dcfce7; border-color:#22c55e; }
+  .target-text.flash-wrong { background:#fee2e2; border-color:#ef4444; }
+  .target-text .ch { transition: color .1s ease; position:relative; top:0; }
+  .target-text .ch.typed { color:#16a34a; }
+  .target-text .ch.pending { color:#c7d2fe; }
+  .target-text .ch.current { color:#312e81; }
+  .target-text .ch.current::after {
+    content:''; position:absolute; left:0; right:0; bottom:-4px; height:3px;
+    background:#6366f1; border-radius:2px;
+  }
+  .target-text .ch.tone-high { top: -0.34em; }
+  .target-text .ch.shake { animation: shake .3s ease; }
+  /* When a tone mark (่ ้ ๊ ๋) follows an above-base vowel (ั ิ ี ึ ื), the two
+     combining marks are rendered in separate <span> elements so the browser
+     cannot auto-stack them — lift the tone mark higher so it clears the vowel
+     instead of overlapping it. */
+  .target-word .ch.tone-high { top: -0.34em; }
+  .target-word .ch.shake { animation: shake .3s ease; }
+  @keyframes shake {
+    0%,100% { transform: translateX(0); }
+    25% { transform: translateX(-4px); }
+    75% { transform: translateX(4px); }
+  }
+
+  .msg { min-height: 28px; font-weight:600; text-align:center; margin-top:10px; font-size:1.05rem; }
+  .msg.ok { color:#15803d; }
+  .msg.bad { color:#b91c1c; }
+  .msg.info { color:#64748b; font-weight:500; }
+
+  /* Keyboard */
+  .keyboard { user-select:none; margin-top:22px; }
+  .kb-row { display:flex; justify-content:center; align-items:center; gap:3px; margin-bottom:3px; flex-wrap:wrap; }
+  .key {
+    width:24px; height:24px; border-radius:5px; background:#f8fafc;
+    border:1px solid #cbd5e1; display:flex; flex-direction:column;
+    align-items:center; justify-content:center; font-size:0.55rem;
+    position:relative; transition: all .12s ease; opacity:0.7;
+  }
+  .key .sh { font-size:0.52rem; font-weight:700; color:#334155; }
+  .key .un { font-size:0.4rem; color:#94a3b8; }
+  .shift-key {
+    height:24px; border-radius:5px; border:1px solid #cbd5e1; background:#f8fafc;
+    display:flex; align-items:center; justify-content:center; font-weight:700; font-size:0.52rem;
+    flex:1; max-width:46px; transition: all .12s ease; margin:0 3px; color:#475569;
+  }
+  .shift-key.required {
+    font-weight:800; transform:scale(1.08);
+    border-color:#4338ca; background:#eef2ff; color:#4338ca;
+    box-shadow:0 0 0 2px rgba(67,56,202,0.3);
+    animation: pulse-shift 1s ease-in-out infinite;
+  }
+  @keyframes pulse-shift {
+    0%,100% { box-shadow:0 0 0 3px rgba(67,56,202,0.3); }
+    50% { box-shadow:0 0 0 7px rgba(67,56,202,0.12); }
+  }
+  .shift-key.held { background:#c7d2fe; }
+  .shift-key.required.held { transform:scale(0.97); animation:none; }
+
+  /* Stats */
+  .stats { display:flex; gap:14px; flex-wrap:wrap; justify-content:center; text-align:center; }
+  .stat { background:#f8fafc; border-radius:12px; padding:10px 18px; min-width:100px; }
+  .stat .num { font-size:1.4rem; font-weight:700; color:#312e81; }
+  .stat .label { font-size:0.8rem; color:#64748b; }
+  .stat.percent .num { color:#0f766e; }
+
+  .btn-restart {
+    display:block; margin:16px auto 0; padding:10px 26px; border:none;
+    border-radius:10px; background:#4338ca; color:#fff; font-family:'Sarabun',sans-serif;
+    font-size:1rem; font-weight:600; cursor:pointer;
+  }
+  .btn-restart:hover { background:#3730a3; }
+
+  .section-gap { margin-top:36px; }
+
+  /* Single-character timed drill (exercise 1) */
+  .timer-badge {
+    text-align:center; font-weight:800; font-size:1.05rem; color:#b45309;
+    background:#fef3c7; border-radius:20px; padding:4px 16px; display:table; margin:0 auto 12px;
+    font-variant-numeric: tabular-nums;
+  }
+  .target-char {
+    font-size: 6rem; font-weight:700; min-width:220px; min-height:190px;
+    padding: 18px 40px;
+    display:flex; align-items:center; justify-content:center;
+    border-radius:24px; background:#f1f5f9; color:#312e81;
+    border: 4px solid #c7d2fe; transition: border-color .15s ease, background .15s ease, box-shadow .15s ease;
+    outline:none; cursor:text;
+  }
+  .target-char:focus, .target-char.kb-active { box-shadow:0 0 0 4px rgba(99,102,241,0.25); }
+  .target-char.flash-correct { background:#dcfce7; border-color:#22c55e; }
+  .target-char.flash-wrong { background:#fee2e2; border-color:#ef4444; }
+  .target-char.shake { animation: shake .3s ease; }
+
+  .note { font-size:0.85rem; color:#64748b; line-height:1.6; }
+  .note b { color:#334155; }
+
+  /* ---------- Login screen ---------- */
+  #loginScreen {
+    min-height:100vh; display:flex; align-items:center; justify-content:center;
+    padding:24px 16px;
+  }
+  .login-card {
+    background:#fff; border-radius:20px; padding:32px 28px; max-width:420px; width:100%;
+    box-shadow: 0 8px 28px rgba(30,41,59,0.12);
+  }
+  .login-title { text-align:center; font-size:1.4rem; font-weight:700; color:#312e81; margin-bottom:4px; }
+  .login-sub { text-align:center; color:#64748b; font-size:0.9rem; margin-bottom:20px; }
+  .login-tabs { display:flex; background:#f1f5f9; border-radius:12px; padding:4px; margin-bottom:20px; }
+  .login-tab {
+    flex:1; text-align:center; padding:9px 0; border-radius:9px; font-weight:600; font-size:0.92rem;
+    color:#64748b; cursor:pointer; transition: all .15s ease;
+  }
+  .login-tab.active { background:#4338ca; color:#fff; }
+  .login-field { margin-bottom:14px; }
+  .login-field label { display:block; font-size:0.85rem; font-weight:600; color:#334155; margin-bottom:6px; }
+  .login-field input {
+    width:100%; padding:11px 14px; border-radius:10px; border:2px solid #e2e8f0;
+    font-family:'Sarabun',sans-serif; font-size:1rem; outline:none; transition: border-color .15s ease;
+  }
+  .login-field input:focus { border-color:#6366f1; }
+  .login-pane { display:none; }
+  .login-pane.active { display:block; }
+  .btn-login {
+    width:100%; padding:12px 0; border:none; border-radius:10px; background:#4338ca; color:#fff;
+    font-family:'Sarabun',sans-serif; font-size:1.02rem; font-weight:700; cursor:pointer; margin-top:6px;
+  }
+  .btn-login:hover { background:#3730a3; }
+  .login-error { color:#b91c1c; font-size:0.87rem; text-align:center; min-height:20px; margin-top:8px; font-weight:600; }
+
+  /* ---------- Top bar (student app) ---------- */
+  .topbar {
+    max-width:900px; margin:0 auto 14px; display:flex; align-items:center; justify-content:space-between;
+    background:#fff; border-radius:14px; padding:10px 18px; box-shadow: 0 4px 16px rgba(30,41,59,0.08);
+  }
+  .topbar .who { font-weight:700; color:#312e81; font-size:0.95rem; }
+  .topbar .who span { color:#64748b; font-weight:500; font-size:0.85rem; display:block; }
+  .btn-logout {
+    border:none; background:#fee2e2; color:#b91c1c; font-family:'Sarabun',sans-serif;
+    font-weight:600; font-size:0.85rem; padding:8px 16px; border-radius:8px; cursor:pointer;
+  }
+  .btn-logout:hover { background:#fecaca; }
+  .sync-dot { display:inline-block; width:8px; height:8px; border-radius:50%; background:#22c55e; margin-left:6px; }
+  .sync-dot.off { background:#cbd5e1; }
+
+  /* ---------- Teacher dashboard ---------- */
+  .teacher-wrap { max-width:1100px; margin:0 auto; }
+  .teacher-head {
+    display:flex; align-items:center; justify-content:space-between; margin-bottom:18px; flex-wrap:wrap; gap:10px;
+  }
+  .teacher-head h1 { margin:0; font-size:1.5rem; color:#312e81; }
+  .teacher-summary { display:flex; gap:12px; flex-wrap:wrap; margin-bottom:18px; }
+  .tsum { background:#fff; border-radius:14px; padding:12px 20px; box-shadow:0 4px 16px rgba(30,41,59,0.08); min-width:130px; text-align:center; }
+  .tsum .num { font-size:1.6rem; font-weight:800; color:#4338ca; }
+  .tsum .label { font-size:0.82rem; color:#64748b; }
+  .student-table-wrap { background:#fff; border-radius:16px; padding:16px 18px; box-shadow:0 4px 16px rgba(30,41,59,0.08); overflow-x:auto; margin-bottom:20px; }
+  table.student-table { width:100%; border-collapse:collapse; font-size:0.86rem; min-width:760px; }
+  table.student-table th { text-align:left; padding:8px 10px; color:#475569; border-bottom:2px solid #e2e8f0; white-space:nowrap; }
+  table.student-table td { padding:8px 10px; border-bottom:1px solid #f1f5f9; vertical-align:middle; }
+  .status-pill { display:inline-flex; align-items:center; gap:5px; padding:3px 10px; border-radius:20px; font-size:0.78rem; font-weight:700; }
+  .status-pill.online { background:#dcfce7; color:#15803d; }
+  .status-pill.offline { background:#f1f5f9; color:#94a3b8; }
+  .ex-pill { padding:3px 10px; border-radius:20px; font-size:0.78rem; font-weight:600; background:#eef2ff; color:#4338ca; }
+  .ex-pill.idle { background:#f1f5f9; color:#94a3b8; }
+  .mini-bar-wrap { width:90px; height:7px; background:#e2e8f0; border-radius:6px; overflow:hidden; }
+  .mini-bar { height:100%; background:#6366f1; }
+  .result-badges span { display:inline-block; background:#f1f5f9; border-radius:6px; padding:1px 7px; margin:1px 2px; font-size:0.74rem; color:#334155; }
+  .result-badges span.done { background:#dcfce7; color:#15803d; }
+  .btn-clear { border:none; background:#fee2e2; color:#b91c1c; font-family:'Sarabun',sans-serif; font-weight:600; font-size:0.82rem; padding:8px 14px; border-radius:8px; cursor:pointer; }
+  .btn-clear:hover { background:#fecaca; }
+  .empty-row td { text-align:center; color:#94a3b8; padding:26px 10px; }
+</style>
+</head>
+<body>
+
+<!-- ================= LOGIN SCREEN ================= -->
+<div id="loginScreen">
+  <div class="login-card">
+    <div class="login-title">แบบฝึกพิมพ์ดีดสัมผัสภาษาไทย</div>
+    <div class="login-sub">เข้าสู่ระบบเพื่อเริ่มฝึกพิมพ์</div>
+
+    <div class="login-tabs">
+      <div class="login-tab active" id="tabStudent" onclick="switchLoginTab('student')">นักเรียน</div>
+      <div class="login-tab" id="tabTeacher" onclick="switchLoginTab('teacher')">ครูผู้สอน</div>
+    </div>
+
+    <div id="paneStudent" class="login-pane active">
+      <div class="login-field">
+        <label>รหัสประจำตัวนักเรียน</label>
+        <input type="text" id="inStudentId" inputmode="numeric" placeholder="เช่น 12345" autocomplete="off">
+      </div>
+      <div class="login-field">
+        <label>ชื่อ</label>
+        <input type="text" id="inFirstName" placeholder="ชื่อจริง" autocomplete="off">
+      </div>
+      <div class="login-field">
+        <label>นามสกุล</label>
+        <input type="text" id="inLastName" placeholder="นามสกุล" autocomplete="off">
+      </div>
+      <button class="btn-login" onclick="doStudentLogin()">เข้าสู่ระบบ</button>
+    </div>
+
+    <div id="paneTeacher" class="login-pane">
+      <div class="login-field">
+        <label>รหัสผ่านครูผู้สอน</label>
+        <input type="password" id="inTeacherCode" inputmode="numeric" placeholder="กรอกรหัสผ่าน" autocomplete="off">
+      </div>
+      <button class="btn-login" onclick="doTeacherLogin()">เข้าสู่โหมดครูผู้สอน</button>
+    </div>
+
+    <div id="loginError" class="login-error"></div>
+  </div>
+</div>
+
+<!-- ================= TEACHER DASHBOARD ================= -->
+<div id="teacherDashboard" style="display:none;">
+  <div class="teacher-wrap" style="padding:24px 16px;">
+    <div class="teacher-head">
+      <h1>แดชบอร์ดครูผู้สอน — ติดตามการพิมพ์แบบเรียลไทม์</h1>
+      <div style="display:flex; gap:8px;">
+        <button class="btn-clear" onclick="teacherClearAll()">ล้างข้อมูลนักเรียนทั้งหมด</button>
+        <button class="btn-logout" onclick="doLogout()">ออกจากระบบ</button>
+      </div>
+    </div>
+    <div class="teacher-summary">
+      <div class="tsum"><div class="num" id="tsumOnline">0</div><div class="label">กำลังออนไลน์</div></div>
+      <div class="tsum"><div class="num" id="tsumTotal">0</div><div class="label">นักเรียนทั้งหมดในระบบ</div></div>
+      <div class="tsum"><div class="num" id="tsumDone">0</div><div class="label">พิมพ์เสร็จอย่างน้อย 1 แบบฝึก</div></div>
+    </div>
+    <div class="student-table-wrap">
+      <table class="student-table">
+        <thead>
+          <tr>
+            <th>สถานะ</th><th>ชื่อ-นามสกุล</th><th>รหัสนักเรียน</th><th>กำลังพิมพ์แบบฝึก</th>
+            <th>ความคืบหน้า</th><th>พิมพ์ถูก</th><th>ตัวอักษรผิด</th><th>Shift ผิดข้าง</th><th>% ถูกต้อง</th><th>ผลที่ส่งแล้ว</th>
+          </tr>
+        </thead>
+        <tbody id="teacherTableBody">
+          <tr class="empty-row"><td colspan="10">ยังไม่มีนักเรียนเข้าสู่ระบบ</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- ================= STUDENT APP ================= -->
+<div id="studentApp" style="display:none;">
+<div class="topbar">
+  <div class="who" id="topbarWho">—<span id="topbarSub"></span></div>
+  <div style="display:flex; align-items:center; gap:10px;">
+    <span style="font-size:0.8rem; color:#64748b;">ซิงค์ข้อมูล<span class="sync-dot" id="syncDot"></span></span>
+    <button class="btn-logout" onclick="doLogout()">ออกจากระบบ</button>
+  </div>
+</div>
+<div class="wrap">
+  <h1>แบบฝึกพิมพ์ที่ 1 — ฝึกพิมพ์ตัวอักษรใหม่ (จับเวลา 1 นาที)</h1>
+  <p class="subtitle">พิมพ์ตัวอักษรเดี่ยวที่สุ่มขึ้นมาให้ถูกต้องให้ได้มากที่สุดภายใน 1 นาที: โ ฑ ธ ๋ ๊ ณ ษ</p>
+
+  <div class="card">
+    <div id="char-timer" class="timer-badge">60 วินาที</div>
+    <div class="practice-top">
+      <div id="char-target" class="target-char" tabindex="0"></div>
+    </div>
+    <div id="char-message" class="msg info">คลิกที่กรอบตัวอักษรด้านบน แล้วเริ่มพิมพ์ได้เลย (จะเริ่มจับเวลา 1 นาทีทันทีที่พิมพ์ตัวแรก)</div>
+
+    <div class="keyboard">
+      <div class="kb-row" id="char-row0"></div>
+      <div class="kb-row" id="char-row1"></div>
+      <div class="kb-row" id="char-row2"></div>
+      <div class="kb-row" id="char-row3">
+        <div class="shift-key" id="char-shift-left">Shift</div>
+        <div id="char-row3-mid" style="display:flex; gap:5px;"></div>
+        <div class="shift-key" id="char-shift-right">Shift</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card stats">
+    <div class="stat"><div class="num" id="char-stat-correct">0</div><div class="label">พิมพ์ถูก</div></div>
+    <div class="stat"><div class="num" id="char-stat-wrongchar">0</div><div class="label">ตัวอักษรผิด</div></div>
+    <div class="stat"><div class="num" id="char-stat-wrongshift">0</div><div class="label">กด Shift ผิดข้าง</div></div>
+    <div class="stat percent"><div class="num" id="char-stat-percent">0%</div><div class="label">% ที่พิมพ์ถูก</div></div>
+  </div>
+  <button id="char-restart" class="btn-restart">เริ่มใหม่ (1 นาที)</button>
+
+  <div class="card note">
+    <p><b>วิธีเล่น:</b> ระบบจะสุ่มตัวอักษรทีละตัวจาก โ ฑ ธ ๋ ๊ ณ ษ (ไม่สุ่มตัวเดิมซ้ำติดกัน) ขึ้นแสดงในกรอบสีฟ้าให้พิมพ์
+    พิมพ์ถูกจะสุ่มตัวถัดไปให้ทันที พิมพ์ผิดหรือกด Shift ผิดข้างต้องพิมพ์ตัวเดิมซ้ำจนกว่าจะถูกจึงจะไปตัวถัดไป
+    เวลาจะเริ่มนับถอยหลัง 1 นาทีทันทีที่พิมพ์ตัวอักษรแรก เมื่อหมดเวลาระบบจะหยุดรับการพิมพ์และสรุปผลให้</p>
+  </div>
+
+  <h1 class="section-gap">แบบฝึกพิมพ์ที่ 2 — ฝึกพิมพ์ประสมคำ</h1>
+  <p class="subtitle">พิมพ์เป็นคำเต็ม (ไม่ใช่ตัวอักษรเดี่ยว) เพื่อฝึกตัวอักษรชุดบนที่ต้องกด Shift: ฑ ธ ๊ ณ ษ ็ ฌ โ ๋</p>
+
+  <div class="card">
+    <table class="ref">
+      <tr><th>ตัวอักษร</th><th>ปุ่ม</th><th>นิ้วที่พิมพ์</th><th>ต้องกด Shift ข้าง</th><th>ตัวอย่างคำ</th></tr>
+      <tbody id="ref-body"></tbody>
+    </table>
+  </div>
+
+  <div class="card">
+    <div id="category-label" class="category-label"></div>
+    <div class="practice-top">
+      <div id="target-word" class="target-word" tabindex="0"></div>
+    </div>
+    <div id="message" class="msg info">คลิกที่กรอบคำด้านบน แล้วพิมพ์ได้เลย (ต้องสลับแป้นพิมพ์เป็นภาษาไทยก่อน)</div>
+
+    <div class="keyboard">
+      <div class="kb-row" id="row0"></div>
+      <div class="kb-row" id="row1"></div>
+      <div class="kb-row" id="row2"></div>
+      <div class="kb-row" id="row3">
+        <div class="shift-key" id="shift-left">Shift</div>
+        <div id="row3-mid" style="display:flex; gap:5px;"></div>
+        <div class="shift-key" id="shift-right">Shift</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card stats">
+    <div class="stat"><div class="num" id="stat-correct">0</div><div class="label">พิมพ์ถูก</div></div>
+    <div class="stat"><div class="num" id="stat-wrongchar">0</div><div class="label">ตัวอักษรผิด</div></div>
+    <div class="stat"><div class="num" id="stat-wrongshift">0</div><div class="label">กด Shift ผิดข้าง</div></div>
+    <div class="stat percent"><div class="num" id="stat-percent">0%</div><div class="label">% ที่พิมพ์ถูก</div></div>
+    <div class="stat"><div class="num" id="stat-progress">0/0</div><div class="label">ความคืบหน้า (คำ)</div></div>
+  </div>
+  <button id="restart" class="btn-restart">เริ่มใหม่</button>
+
+  <div class="card note">
+    <p><b>วิธีเล่น:</b> กรอบสีฟ้าตัวใหญ่จะแสดง "คำเต็ม" ให้พิมพ์ทีละตัวอักษรตามลำดับ ตัวที่พิมพ์ถูกแล้วจะเป็นสีเขียว
+    ตัวถัดไปที่ต้องพิมพ์จะมีเส้นใต้สีม่วง หากพิมพ์ตัวอักษรหรือกด Shift ผิด ระบบจะไม่เลื่อนไปตัวถัดไปจนกว่าจะพิมพ์ถูก</p>
+    <p><b>ข้อจำกัด:</b> เกมนี้ตรวจจับได้เฉพาะว่าคุณกด <b>Shift ซ้าย</b> หรือ <b>Shift ขวา</b> ผ่านคีย์บอร์ดจริงเท่านั้น
+    ใช้งานได้ทั้งบนคอมพิวเตอร์และมือถือ/แท็บเล็ตที่ต่อ<b>คีย์บอร์ดบลูทูธ</b> (แตะที่กล่องคำก่อน 1 ครั้งแล้วพิมพ์ได้เลย)
+    แต่ใช้ไม่ได้กับคีย์บอร์ดบนหน้าจอสัมผัส (แป้นพิมพ์ซอฟต์แวร์) เพราะมือถือไม่มีปุ่ม Shift ซ้าย/ขวาแยกกันจริง ๆ ให้กด
+    ส่วน "นิ้วที่ใช้พิมพ์" เป็นคำแนะนำตามหลักการพิมพ์สัมผัสมาตรฐาน
+    เว็บเบราว์เซอร์ไม่สามารถตรวจจับได้จริงว่าคุณใช้นิ้วไหนกดปุ่มตัวอักษร — ต้องอาศัยความตั้งใจฝึกด้วยตนเอง
+    และอย่าลืมตั้งค่าคีย์บอร์ดของเครื่องเป็นภาษาไทย (เกษมณี) ก่อนเริ่มพิมพ์</p>
+  </div>
+
+  <h1 class="section-gap">แบบฝึกพิมพ์ที่ 3 — ฝึกพิมพ์เป็นประโยค</h1>
+  <p class="subtitle">พิมพ์ตามประโยคที่กำหนดให้ครบทุกตัวอักษร ฝึกพิมพ์คำต่อเนื่องกันเป็นประโยคยาว ๆ (ทำก่อนหรือหลังแบบฝึกที่ 1 ก็ได้)</p>
+
+  <div class="card">
+    <div id="sent-category-label" class="category-label"></div>
+    <div id="sent-target-text" class="target-text" tabindex="0"></div>
+    <div id="sent-message" class="msg info">คลิกที่กรอบประโยคด้านบน แล้วพิมพ์ได้เลย (ต้องสลับแป้นพิมพ์เป็นภาษาไทยก่อน)</div>
+
+    <div class="keyboard">
+      <div class="kb-row" id="sent-row0"></div>
+      <div class="kb-row" id="sent-row1"></div>
+      <div class="kb-row" id="sent-row2"></div>
+      <div class="kb-row" id="sent-row3">
+        <div class="shift-key" id="sent-shift-left">Shift</div>
+        <div id="sent-row3-mid" style="display:flex; gap:5px;"></div>
+        <div class="shift-key" id="sent-shift-right">Shift</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card stats">
+    <div class="stat"><div class="num" id="sent-stat-correct">0</div><div class="label">พิมพ์ถูก</div></div>
+    <div class="stat"><div class="num" id="sent-stat-wrongchar">0</div><div class="label">ตัวอักษรผิด</div></div>
+    <div class="stat"><div class="num" id="sent-stat-wrongshift">0</div><div class="label">กด Shift ผิดข้าง</div></div>
+    <div class="stat percent"><div class="num" id="sent-stat-percent">0%</div><div class="label">% ที่พิมพ์ถูก</div></div>
+    <div class="stat"><div class="num" id="sent-stat-progress">0/0</div><div class="label">ความคืบหน้า (ประโยค)</div></div>
+  </div>
+  <button id="sent-restart" class="btn-restart">เริ่มใหม่</button>
+
+  <div class="card note">
+    <p><b>วิธีเล่น:</b> ประโยคจะแบ่งเป็นหมวดหมู่ตามลำดับ "ประโยคที่ 1" ถึง "ประโยคที่ 10" (แสดงป้ายชื่อไว้เหนือกรอบ) กรอบสีฟ้าจะแสดง "ประโยคเต็ม" ให้พิมพ์ทีละตัวอักษรตามลำดับรวมถึงช่องว่าง ตัวที่พิมพ์ถูกแล้วจะเป็นสีเขียว
+    ตัวถัดไปที่ต้องพิมพ์จะมีเส้นใต้สีม่วง หากพิมพ์ตัวอักษรหรือกด Shift ผิด ระบบจะไม่เลื่อนไปตัวถัดไปจนกว่าจะพิมพ์ถูก</p>
+  </div>
+</div>
+</div><!-- /studentApp -->
+
+<script>
+// Full standard Kedmanee (เกษมณี) layout, used only to render/highlight the
+// on-screen keyboard. Actual typing validation compares against the real
+// character the OS produces (e.key), so this map does not need to be perfect
+// to keep the game logically correct — it only affects the visual highlight.
+const KB = {
+  row0: [
+    {k:'1', code:'Digit1', un:'ๅ', sh:'+'}, {k:'2', code:'Digit2', un:'/', sh:'๑'},
+    {k:'3', code:'Digit3', un:'-', sh:'๒'}, {k:'4', code:'Digit4', un:'ภ', sh:'๓'},
+    {k:'5', code:'Digit5', un:'ถ', sh:'๔'}, {k:'6', code:'Digit6', un:'ุ', sh:'๕'},
+    {k:'7', code:'Digit7', un:'ึ', sh:'๖'}, {k:'8', code:'Digit8', un:'ค', sh:'๗'},
+    {k:'9', code:'Digit9', un:'ต', sh:'๘'}, {k:'0', code:'Digit0', un:'จ', sh:'๙'},
+    {k:'-', code:'Minus', un:'ข', sh:'๐'}, {k:'=', code:'Equal', un:'ช', sh:'฿'}
+  ],
+  row1: [
+    {k:'Q', code:'KeyQ', un:'ๆ', sh:'๐'}, {k:'W', code:'KeyW', un:'ไ', sh:'"'}, {k:'E', code:'KeyE', un:'ำ', sh:'ฎ'},
+    {k:'R', code:'KeyR', un:'พ', sh:'ฑ'}, {k:'T', code:'KeyT', un:'ะ', sh:'ธ'}, {k:'Y', code:'KeyY', un:'ั', sh:'ํ'},
+    {k:'U', code:'KeyU', un:'ี', sh:'๊'}, {k:'I', code:'KeyI', un:'ร', sh:'ณ'}, {k:'O', code:'KeyO', un:'น', sh:'ฯ'},
+    {k:'P', code:'KeyP', un:'ย', sh:'ญ'}, {k:'[', code:'BracketLeft', un:'บ', sh:'ฐ'}, {k:']', code:'BracketRight', un:'ล', sh:','}
+  ],
+  row2: [
+    {k:'A', code:'KeyA', un:'ฟ', sh:'ฤ'}, {k:'S', code:'KeyS', un:'ห', sh:'ฆ'}, {k:'D', code:'KeyD', un:'ก', sh:'ฏ'},
+    {k:'F', code:'KeyF', un:'ด', sh:'โ'}, {k:'G', code:'KeyG', un:'เ', sh:'ฌ'}, {k:'H', code:'KeyH', un:'้', sh:'็'},
+    {k:'J', code:'KeyJ', un:'่', sh:'๋'}, {k:'K', code:'KeyK', un:'า', sh:'ษ'}, {k:'L', code:'KeyL', un:'ส', sh:'ศ'},
+    {k:';', code:'Semicolon', un:'ว', sh:'ซ'}, {k:"'", code:'Quote', un:'ง', sh:'.'}
+  ],
+  row3: [
+    {k:'Z', code:'KeyZ', un:'ผ', sh:'('}, {k:'X', code:'KeyX', un:'ป', sh:')'}, {k:'C', code:'KeyC', un:'แ', sh:'ฉ'},
+    {k:'V', code:'KeyV', un:'อ', sh:'ฮ'}, {k:'B', code:'KeyB', un:'ิ', sh:'ฺ'}, {k:'N', code:'KeyN', un:'ื', sh:'์'},
+    {k:'M', code:'KeyM', un:'ท', sh:'?'}, {k:',', code:'Comma', un:'ม', sh:'ฒ'}, {k:'.', code:'Period', un:'ใ', sh:'ฬ'},
+    {k:'/', code:'Slash', un:'ฝ', sh:'ฦ'}
+  ]
+};
+
+// The 9 target characters (Kedmanee shift layer) that this exercise focuses on,
+// with standard touch-typing finger + required Shift hand (opposite hand from the key).
+const TARGETS = [
+  {char:'ฑ', key:'R', code:'KeyR', finger:'นิ้วชี้มือซ้าย', shiftSide:'right'},
+  {char:'ธ', key:'T', code:'KeyT', finger:'นิ้วชี้มือซ้าย', shiftSide:'right'},
+  {char:'๊', key:'U', code:'KeyU', finger:'นิ้วชี้มือขวา',  shiftSide:'left'},
+  {char:'ณ', key:'I', code:'KeyI', finger:'นิ้วกลางมือขวา', shiftSide:'left'},
+  {char:'ษ', key:'K', code:'KeyK', finger:'นิ้วกลางมือขวา', shiftSide:'left'},
+  {char:'็', key:'H', code:'KeyH', finger:'นิ้วชี้มือขวา',  shiftSide:'left'},
+  {char:'ฌ', key:'G', code:'KeyG', finger:'นิ้วชี้มือซ้าย', shiftSide:'right'},
+  {char:'โ', key:'F', code:'KeyF', finger:'นิ้วชี้มือซ้าย', shiftSide:'right'},
+  {char:'๋', key:'J', code:'KeyJ', finger:'นิ้วชี้มือขวา',  shiftSide:'left'},
+];
+const CHAR_INFO = {};
+TARGETS.forEach(t => CHAR_INFO[t.char] = t);
+
+// Word bank per target character (from the attached word list).
+const WORD_TEXT = {
+  'ธ': "พุธ อาวุธ พิรุธ พุทธ มัธยม อยุธยา มคธ อิทธิพล อาพาธ พิโรธ พันธบัตร ลัทธิ พันธมิตร ธรรมะ ธรรมทาน พระพุทธเจ้า วิวิธ สมโพธิ สิทธิ ประสิทธิภาพ สุทธิ พยาธิ พันธกิจ พุทธกาล อิทธิบาท พันธะ จตุรพิธ สุทธิสาร",
+  'โ': "โต โง่ โก้ โมโห โอ่ง โล่ง โค้ง โดม โคม โสม โจร โขน โดน โยน โปรด โสด โลก โรค โชค โบก โยง โครง โพรง โขลง โรงเรียน โรงแรม โอบ โฉบ โลม โฉม โครม โทรม โอน โรย โชย โปรย โยก โคตร โน้ต โหวต โควตา โอชา โลมา โรตี โกหก โบนัส โปรแกรม โครงการ โลงศพ โพล้เพล้ โดดเดี่ยว โผงผาง โต้ตอบ โหยหา",
+  'ฌ': "ฌาน เฌอ ฌาปนกิจ ฌาปนสถาน มัชฌิม มัชฌิมา มัชฌิมวัย เฌอปราง ฌานสมาบัติ เฌอเอม อัชฌาสัย",
+  'ณ': "คุณ บริเวณ ประมาณ วรรณ ปริมาณ โบราณ กรณี ธรณี คณะ คณิต กรุณา ประณีต อรุณ สุวรรณ สาธารณะ ลักษณะ ปณิธาน พรรณนา ปราณ กัลยาณมิตร บัณฑิต มัณฑนา มหรรณพ คุณค่า คณา พรรณ วรรณ ณีรนุช พิจารณา คำนวณ สมณะ พิณ อาณาจักร อาณาเขต วรรณคดี วรรณกรรม บรรณานุกรม มรณะ กรรณ ทักษิณ ประณาม อุณาโลม ตัณหา คุณธรรม ตรีโกณมิติ คุณภาพ ปรมาณู พระคุณ สาธารณสุข อาณัติ คุณสมบัติ พรรณราย รุ่งอรุณ พรรณไม้ บรรณาธิการ",
+  'ฑ': "มณฑป มณฑล มณโฑ บัณฑิต บิณฑบาต มัณฑนากร จัณฑาล กุณฑล ขัณฑสกร ขัณฑสีมา ปริมณฑล ครุฑ มัณฑนา มุณฑก ปาณฑพ อัณฑะ",
+  'ษ': "ภาษา ลักษณะ บริษัท กระดาษ รักษา โทษ พิษ เกษตร อักษร บุรุษ ภูษา ภาษี ฝีดาษ ทักษิณา ทักษะ จักษุ ปักษา ปักษี อภิเษก อักษะ เกษียณ พิษณุโลก บุษบา บุษกร กระษัย พรรษา วิษณุ ดุษณี มลพิษ ยาพิษ มนุษยธรรม มนุษยชาติ สุภาษิต มานุษยวิทยา บรรษัท พิษณุ ภิกษุ ภิกษุณี วิษณุกรรม",
+  '๊': "โต๊ะ เจ๊ แก๊ส ก๊อก ปั๊ม ตุ๊กตา กุ๊ก เกี๊ยว กิ๊ก กั๊ก เก๊ อุ๊ย จ๊ะ ปิ๊ง ปุ๊บ ปั๊บ เอ๊ะ โอ๊ะ อ๊ะ กุ๊ย บ๊อง แบ๊ว ปี๊บ แป๊ะ ป๊อก โจ๊ก โป๊ะ บ๊วย จ๊าบ เอ๊ย จุ๊บ ป๊า ตุ๊บ ตุ๊ด ต๊อก ก๊าบ ก๊วนเจ๊ง ก๊อป แจ๊ส บิ๊ก บุ๊ค ป๊อป แป๊บ โต๊ด ป๊อด โป๊ เจี๊ยวจ๊าว กรี๊ด เอี๊ยด แก๊ง ก๊ง เปร๊ยะ แปร๊ด อ๊อด จิ๊จ๊ะ ติ๊งต๊อง อ๊บ ข้าวโอ๊ต กิ๊บ ติ๊ก ปิ๊ก เจี๊ยบ แต๊ว แอ๊บ เกี๊ยะ ตุ๊ย โก๊ะ กริ๊ง โอ๊ย อี๊ จ๊อกแจ๊ก กุ๊งกิ๊ง บ๊ายบาย เป๊ะ กะต๊อบ ก๊อบปี้ จ๊อกกิ้ง",
+  '็': "ก็ เด็ก เล็ก เป็น เห็น เย็น เก็บ เจ็บ เข็ม เต็ม เป็ด เช็ด เห็ด เม็ด เด็ด เจ็ด เผ็ด เบ็ด เล็บ เกร็ด เกล็ด เก็ง เล็ง เซ็ง เอ็น ช็อก ล็อก น็อต ม็อบ เย็บ เหน็บ เหม็น เสร็จ เร็ว เข็ด เช็ก เซ็น เพ็ญ เข็น เน็ต เหล็ก เห็บ เว็บ แข็ง แม็ก แท็กซี่ แกร็น ช็อป บล็อก ช็อต ท็อป น็อก เอ็ด เคล็ด เกร็ง กระเด็น สมเด็จ สำเร็จ เท็จ เผด็จ เสด็จ เตร็ดเตร่ ตะเข็บ บำเพ็ญ ลำเค็ญ แท็บเล็ต แล็ปท็อป รถเข็น วันเพ็ญ แข็งแรง เบ็ดเตล็ด เล็ดลอด เอร็ดอร่อย",
+  '๋': "จ๋า ป๋า ตั๋ว เดี๋ยว กระเป๋า ก๋วยเตี๋ยว เต๋า ตี๋ เอ๋ โอ๋ ปุ๋ย จิ๋ว ก๋ง โก๋ เก๋ เก๋ง ติ๋ม ต๋อง ตุ๋น ป๋อง แป๋ว แจ๋ว จ๋อ เจ๋ง เอ๋ย อุ๋ย อ๋อ บ๋อย เก๋า อึ๋ม จ๋อม ก๋ากั่น ก๋วยจั๊บ จุ๋มจิ๋ม บุ๋ม จ๋อย แจ๋ แอ๋ เอ๋ง ปี๋ ตื๋อ โบ๋ ป๋อ ป๋อมแป๋ม เด๋อ ด๋า เป๋ เจ๋อ เอ๋อ เป๋ง โต๋ เต๋ ตั๋ง ต๋ง จั๋ง กึ๋น ปึ๋ง ดึ๋ง แต๋ว อี๋ จู๋ แป๋ง ต๋อม ตึ๋ง อั๋น ปั๋น ปิ๋ว ติ๋ว เก๋ากี้ เด้งดึ๋ง กลวงโบ๋ ตึ๋งหนืด จั๋งหนับ ปึ๋งปั๋ง เด๋อด๋า โต๋เต๋ ขาเป๋ ดำปี๋ เดินป๋อ เมาแอ๋ มืดตึ๊ดตื๋อ"
+};
+
+// Build the CHAR -> key/shift lookup used only for keyboard highlighting.
+const CHAR_TO_KEY = {};
+['row0','row1','row2','row3'].forEach(rowName => {
+  KB[rowName].forEach(entry => {
+    CHAR_TO_KEY[entry.un] = { code: entry.code, shift: false };
+    CHAR_TO_KEY[entry.sh] = { code: entry.code, shift: true };
+  });
+});
+
+function unshiftedChar(keyLetter) {
+  for (const row of [KB.row1, KB.row2, KB.row3]) {
+    const found = row.find(k => k.k === keyLetter);
+    if (found) return found.un;
+  }
+  return keyLetter;
+}
+
+// Category order and display labels, taken directly from the attached word
+// list so the practice session is organized into the same groups.
+const CATEGORY_ORDER = ['ธ', 'โ', 'ฌ', 'ณ', 'ฑ', 'ษ', '๊', '็', '๋'];
+const CATEGORY_LABELS = {
+  'ธ': 'คำที่มี ธ เป็นตัวสะกด',
+  'โ': 'คำที่มีตัว โ เป็นตัวสะกด',
+  'ฌ': 'คำที่มี ฌ เป็นตัวสะกด',
+  'ณ': 'คำที่มี ณ เป็นตัวสะกด',
+  'ฑ': 'คำที่มี ฑ',
+  'ษ': 'คำที่มี ษ',
+  '๊': 'คำที่มีไม้ตรี',
+  '็': 'คำที่มีไม้ไต่คู้',
+  '๋': 'คำที่มีไม้จัตวา',
+};
+
+// Number of words drawn from EACH category per round (randomly sampled and
+// reshuffled every time you press "เริ่มใหม่"), so a session stays a
+// manageable length instead of running through the entire word bank (~350
+// words) every time. Change this number to make rounds longer/shorter.
+const WORDS_PER_CATEGORY = 10;
+
+// Build the word queue: WORDS_PER_CATEGORY random unique words from every
+// category, kept grouped one category at a time (in CATEGORY_ORDER) instead
+// of interleaving categories, so the user practices one letter/mark fully
+// before moving to the next — matching how the words are organized in the
+// attached list. Only the order of words *within* each category is shuffled.
+function buildSequence() {
+  let arr = [];
+  CATEGORY_ORDER.forEach(targetChar => {
+    const words = [...new Set(WORD_TEXT[targetChar].trim().split(/\s+/))];
+    // shuffle this category's words, then take the first N
+    for (let i = words.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [words[i], words[j]] = [words[j], words[i]];
+    }
+    words.slice(0, Math.min(WORDS_PER_CATEGORY, words.length)).forEach(word => arr.push({ word, targetChar }));
+  });
+  return arr;
+}
+
+let sequence = [];
+let idx = 0;
+let typedPos = 0;
+let correctCount = 0, wrongCharCount = 0, wrongShiftCount = 0;
+const downCodes = new Set();
+
+/* ----------------------------------------------------------------------
+   Cross-device keyboard handling (desktop + มือถือ/แท็บเล็ตที่ต่อคีย์บอร์ดบลูทูธ)
+   -----------------------------------------------------------------------
+   เดิมโค้ดผูก keydown/keyup ไว้กับ <div> แต่ละกล่องโดยตรง ซึ่งบนมือถือ
+   (แม้จะต่อคีย์บอร์ดบลูทูธจริงอยู่ก็ตาม) การแตะกล่อง div ธรรมดาไม่ทำให้
+   เบราว์เซอร์มือถือส่ง focus/keydown ไปที่ div นั้นได้แน่นอนเสมอไป
+   จึงเปลี่ยนมาดักฟัง keydown/keyup ที่ระดับ document แทน แล้วใช้ตัวแปร
+   activeTypingTarget เพื่อบอกว่ากำลังพิมพ์แบบฝึกไหนอยู่ (เลือกโดยการ
+   แตะ/คลิกที่กล่องนั้น ๆ) วิธีนี้ทำงานได้เหมือนกันทั้งคอมพิวเตอร์และ
+   มือถือ ไม่ว่าจะใช้คีย์บอร์ดจริงหรือคีย์บอร์ดบลูทูธก็ตาม */
+let activeTypingTarget = null; // 'word' | 'char' | 'sentence' | null
+
+function clearAllShiftState() {
+  downCodes.clear();
+  if (typeof sentDownCodes !== 'undefined') sentDownCodes.clear();
+  if (typeof charDownCodes !== 'undefined') charDownCodes.clear();
+  ['shift-left', 'shift-right', 'sent-shift-left', 'sent-shift-right', 'char-shift-left', 'char-shift-right']
+    .forEach(id => { const el = document.getElementById(id); if (el) el.classList.remove('held'); });
+}
+
+function activateTypingTarget(key, el) {
+  activeTypingTarget = key;
+  clearAllShiftState();
+  document.querySelectorAll('.target-word, .target-char, .target-text')
+    .forEach(e => e.classList.remove('kb-active'));
+  el.classList.add('kb-active');
+  // .focus() is kept too (helps desktop mouse users / native focus ring),
+  // but the game no longer *depends* on it to receive key events.
+  try { el.focus({ preventScroll: true }); } catch (err) { el.focus(); }
+}
+
+// If the page/tab loses focus (switch app on มือถือ, alt-tab บนคอม ฯลฯ)
+// reset any "held" shift state so it doesn't get stuck visually.
+window.addEventListener('blur', clearAllShiftState);
+document.addEventListener('visibilitychange', () => { if (document.hidden) clearAllShiftState(); });
+
+function buildRefTable() {
+  const body = document.getElementById('ref-body');
+  body.innerHTML = TARGETS.map(t => {
+    const examples = [...new Set(WORD_TEXT[t.char].trim().split(/\s+/))].slice(0, 3).join(', ');
+    return `
+    <tr>
+      <td style="font-size:1.2rem;font-weight:700;">${t.char}</td>
+      <td>Shift + ${unshiftedChar(t.key)}</td>
+      <td>${t.finger}</td>
+      <td><span class="badge-shift">
+        Shift ${t.shiftSide === 'left' ? 'ซ้าย' : 'ขวา'}</span></td>
+      <td class="example">${examples} ...</td>
+    </tr>`;
+  }).join('');
+}
+
+function buildKeyboardInto(row0Id, row1Id, row2Id, row3MidId) {
+  const render = (k) => `<div class="key" data-code="${k.code}">
+      <span class="sh">${k.sh}</span><span class="un">${k.un}</span>
+    </div>`;
+  document.getElementById(row0Id).innerHTML = KB.row0.map(render).join('');
+  document.getElementById(row1Id).innerHTML = KB.row1.map(render).join('');
+  document.getElementById(row2Id).innerHTML = KB.row2.map(render).join('');
+  document.getElementById(row3MidId).innerHTML = KB.row3.map(render).join('');
+}
+function buildKeyboard() {
+  buildKeyboardInto('row0', 'row1', 'row2', 'row3-mid');
+}
+
+function currentEntry() { return sequence[idx]; }
+function currentWordChars() { return Array.from(currentEntry().word); }
+
+function wordFontSize(len) {
+  if (len <= 3) return '4.6rem';
+  if (len <= 5) return '3.9rem';
+  if (len <= 7) return '3.3rem';
+  if (len <= 9) return '2.8rem';
+  return '2.3rem';
+}
+
+// Above-base vowels (ั ิ ี ึ ื) already occupy the "high" position above a
+// consonant. A following tone mark (่ ้ ๊ ๋) needs to stack even higher; since
+// each character renders in its own <span>, the browser can't auto-stack them,
+// so we detect this pair and lift the tone mark manually via CSS.
+const UPPER_VOWELS = ['ั', 'ิ', 'ี', 'ึ', 'ื'];
+const TONE_MARKS = ['่', '้', '๊', '๋'];
+
+function renderWordDisplay() {
+  const el = document.getElementById('target-word');
+  const chars = currentWordChars();
+  el.style.fontSize = wordFontSize(chars.length);
+  el.innerHTML = chars.map((c, i) => {
+    const cls = i < typedPos ? 'typed' : (i === typedPos ? 'current' : 'pending');
+    const toneHigh = (TONE_MARKS.includes(c) && i > 0 && UPPER_VOWELS.includes(chars[i - 1])) ? ' tone-high' : '';
+    return `<span class="ch ${cls}${toneHigh}" data-i="${i}">${c}</span>`;
+  }).join('');
+}
+
+function highlightCurrentKey() {
+  document.getElementById('shift-left').classList.remove('required');
+  document.getElementById('shift-right').classList.remove('required');
+
+  const chars = currentWordChars();
+  if (typedPos >= chars.length) return;
+  const c = chars[typedPos];
+  if (CHAR_INFO[c]) {
+    document.getElementById('shift-left').classList.toggle('required', CHAR_INFO[c].shiftSide === 'left');
+    document.getElementById('shift-right').classList.toggle('required', CHAR_INFO[c].shiftSide === 'right');
+  }
+}
+
+function renderTarget() {
+  typedPos = 0;
+  renderWordDisplay();
+
+  highlightCurrentKey();
+  document.getElementById('category-label').textContent = CATEGORY_LABELS[currentEntry().targetChar] || '';
+  document.getElementById('stat-progress').textContent = `${idx}/${sequence.length}`;
+}
+
+function setMessage(text, cls) {
+  const m = document.getElementById('message');
+  m.textContent = text;
+  m.className = 'msg ' + cls;
+}
+
+function flashWord(cls) {
+  const el = document.getElementById('target-word');
+  el.classList.remove('flash-correct', 'flash-wrong');
+  void el.offsetWidth;
+  el.classList.add(cls);
+  setTimeout(() => el.classList.remove(cls), 300);
+}
+
+function shakeCurrentChar() {
+  const el = document.querySelector(`.target-word .ch[data-i="${typedPos}"]`);
+  if (!el) return;
+  el.classList.remove('shake');
+  void el.offsetWidth;
+  el.classList.add('shake');
+}
+
+function updateStats() {
+  document.getElementById('stat-correct').textContent = correctCount;
+  document.getElementById('stat-wrongchar').textContent = wrongCharCount;
+  document.getElementById('stat-wrongshift').textContent = wrongShiftCount;
+  const total = correctCount + wrongCharCount + wrongShiftCount;
+  const pct = total === 0 ? 0 : (correctCount / total) * 100;
+  document.getElementById('stat-percent').textContent = pct.toFixed(1) + '%';
+}
+
+function finishGame() {
+  document.getElementById('category-label').textContent = '';
+  document.getElementById('stat-progress').textContent = `${sequence.length}/${sequence.length}`;
+  document.getElementById('target-word').style.fontSize = '3rem';
+  document.getElementById('target-word').innerHTML = '🎉';
+  setMessage('เก่งมาก! ฝึกครบทุกคำแล้ว กด "เริ่มใหม่" เพื่อฝึกอีกรอบ', 'ok');
+  document.getElementById('shift-left').classList.remove('required');
+  document.getElementById('shift-right').classList.remove('required');
+}
+
+function nextWord() {
+  idx++;
+  if (idx >= sequence.length) { finishGame(); return; }
+  renderTarget();
+  setMessage('พิมพ์คำถัดไปได้เลย', 'info');
+}
+
+function handleAttempt(producedChar, shiftHeld) {
+  const chars = currentWordChars();
+  const expected = chars[typedPos];
+
+  if (producedChar !== expected) {
+    wrongCharCount++;
+    flashWord('flash-wrong');
+    shakeCurrentChar();
+    setMessage(`พิมพ์ผิด! ตัวถัดไปที่ต้องพิมพ์คือ "${expected}"`, 'bad');
+    updateStats();
+    return;
+  }
+
+  const info = CHAR_INFO[expected];
+  if (info) {
+    const usedSide = shiftHeld.left && shiftHeld.right ? 'both'
+      : shiftHeld.left ? 'left'
+      : shiftHeld.right ? 'right' : 'none';
+    if (usedSide !== info.shiftSide) {
+      wrongShiftCount++;
+      flashWord('flash-wrong');
+      shakeCurrentChar();
+      const wantSide = info.shiftSide === 'left' ? 'ซ้าย' : 'ขวา';
+      setMessage(`ตัวอักษรถูก แต่กด Shift ผิดข้าง! ต้องใช้ Shift ${wantSide} เท่านั้น`, 'bad');
+      updateStats();
+      return;
+    }
+  }
+
+  correctCount++;
+  typedPos++;
+  updateStats();
+
+  if (typedPos >= chars.length) {
+    renderWordDisplay();
+    flashWord('flash-correct');
+    setMessage(`ถูกต้อง! "${currentEntry().word}"`, 'ok');
+    setTimeout(nextWord, 350);
+  } else {
+    renderWordDisplay();
+    highlightCurrentKey();
+    setMessage('พิมพ์ตัวถัดไปได้เลย', 'info');
+  }
+}
+
+const targetWordEl = document.getElementById('target-word');
+
+['click', 'touchstart'].forEach(evt => {
+  targetWordEl.addEventListener(evt, () => activateTypingTarget('word', targetWordEl), { passive: true });
+});
+
+document.addEventListener('keydown', (e) => {
+  if (activeTypingTarget !== 'word') return;
+  if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') {
+    downCodes.add(e.code);
+    document.getElementById('shift-left').classList.toggle('held', downCodes.has('ShiftLeft'));
+    document.getElementById('shift-right').classList.toggle('held', downCodes.has('ShiftRight'));
+    return;
+  }
+  // Ignore modifier-only / non-character keys
+  if (e.key.length !== 1) return;
+  if (idx >= sequence.length) return;
+
+  const shiftHeld = { left: downCodes.has('ShiftLeft'), right: downCodes.has('ShiftRight') };
+  handleAttempt(e.key, shiftHeld);
+  e.preventDefault();
+});
+
+document.addEventListener('keyup', (e) => {
+  if (activeTypingTarget !== 'word') return;
+  if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') {
+    downCodes.delete(e.code);
+    document.getElementById('shift-left').classList.toggle('held', downCodes.has('ShiftLeft'));
+    document.getElementById('shift-right').classList.toggle('held', downCodes.has('ShiftRight'));
+  }
+});
+
+document.getElementById('restart').addEventListener('click', () => {
+  startGame();
+  activateTypingTarget('word', targetWordEl);
+});
+
+function startGame() {
+  sequence = buildSequence();
+  idx = 0;
+  correctCount = 0; wrongCharCount = 0; wrongShiftCount = 0;
+  updateStats();
+  renderTarget();
+  setMessage('คลิกที่กรอบคำด้านบน แล้วพิมพ์ได้เลย (ต้องสลับแป้นพิมพ์เป็นภาษาไทยก่อน)', 'info');
+}
+
+// Sentence bank for exercise 2 (from the attached list; a few misspelled
+// words in the original were corrected: คือ→ชื่อ, จังหวัด่าง→จังหวัดต่าง ๆ,
+// สุขาพร่างการ→สุขภาพร่างกาย, ชมชน→ชุมชน, เข้าสา→เข้าสมาคม, เสียง→เสี่ยง).
+const SENTENCES = [
+  "นายธีระ พาน้องชายชื่อ นายธีรธรรมไปต่างจังหวัดในภาคเหนือเพื่อชมธรรมชาติและแวะไปบ้านนางสาวเฌอมาณ เพื่อชวนไปเที่ยวชมพรรณไม้งามในช่วงเดือนธันวาคม ที่กำลังออกดอกสวยงามน่ามองยิ่งนัก",
+  "นางเอมอัชฌาชวนนายธงไชย ชอบธรรมชาติ ไปลงทุนทำธุรกิจท่องเที่ยวสร้างสถานที่ท่องเที่ยวแบบธรรมชาติ เพื่อดำรงสิ่งแวดล้อมตามธรรมชาติไว้ในจังหวัดต่าง ๆ ภาคเหนือ เพื่อรองรับนักท่องเที่ยวต่างชาติ เช่น จีน เกาหลี ไต้หวัน เป็นต้น",
+  "ทาน หมายถึง การให้ด้วยความจริงใจ เต็มใจ ให้โดยไม่หวังผลตอบแทนใด ๆ เมื่อเราให้ทาน แม้จะไม่ได้หวังสิ่งใดตอบแทนก็ตาม แต่เราก็จะได้รับความสุขจากการทำทาน ความสุขจะช่วยออกแบบชีวิตของเราให้ดีขึ้น ถ้าใครไม่มีทานบารมี ส่วนมากเกิดมาแล้วจะยากจน และไม่สามารถสร้างบารมีได้เนื่องจากไม่มีกำลังในการให้ทาน",
+  "ป้าเอมอัชฌา รักธรรมชาติ มีสุขภาพร่างกายแข็งแรง มีผิวพรรณวรรณะผ่องใส เพราะท่านชอบนั่งสมาธิ ชอบทานเป็นประจำสม่ำเสมอ และไปวัดทุกวันอังคาร จึงทำให้ท่านมีจิตใจที่ดีงามเสมอ",
+  "การปรับปรุงสินค้าและผลผลิต เป็นวิธีการหนึ่งในการทำธุรกิจก้าวหน้าขึ้นไป การปรับปรุงที่เกี่ยวกับการตัดสินใจปรับเปลี่ยนเกี่ยวกับ ตรายี่ห้อ การบรรจุหีบห่อ คุณภาพ การรับประกันและการให้บริการ",
+  "จริยธรรมเป็นแนวทางในการสร้างความดีเพื่อให้คนเป็นคนดี ต่อตนเองและส่วนรวม คนดีจะสามารถเข้ากับคนอื่นและสังคมได้อย่างสงบสุข ร่มเย็น เป็นการกระทำในการใช้เหตุและผล เพื่อการตัดสินใจที่จะกระทำอย่างใดอย่างหนึ่งที่สังคมนิยมชมชอบและยอมรับ",
+  "ดารานักแสดงในปัจจุบันนี้ ควรจะกระทำตนให้เป็นแบบอย่างที่ดีในสังคม สำหรับกลุ่มวัยรุ่นเพราะกลุ่มวัยรุ่นบางคนบ้าดาราจนไม่แยกแยะระหว่างความเหมาะสม ความดี ความชั่วได้ เพราะมักจะทำตามดาราทุกอย่าง โดยไม่ใช้ความคิดของตนเองว่าดีหรือไม่อย่างไร ควรทำหรือไม่ จะเห็นได้ในปัจจุบันนี้คือการแต่งกายเลียนแบบดารา บางคนทำตามทุกอย่าง โดยไม่พิจารณาเลยว่าสรีระ หน้าตาของตนเองเหมาะสมกับการแต่งกายหรือไม่ แสดงให้เห็นว่าเด็กไทยในปัจจุบันนี้เป็นอย่างไรและอนาคตของชาติจะเป็นอย่างไรต่อไป ยังไม่ได้รับการปรับปรุงเปลี่ยนแปลงแนวความคิดของวัยรุ่นไทยปัจจุบันเสียใหม่",
+  "การมองคนในแง่ดี คือการที่มีคนมาให้คำแนะนำตักเตือนเรา ไม่ว่าจะเรื่องอะไรก็ตาม เราควรขอบคุณเขา เพราะเขาแสดงความปรารถนาดีต่อเราจึงได้มาเตือน ไม่ว่าเรื่องที่เตือนนี้จะเป็นความจริงหรือไม่ก็ตาม ก็ให้รับฟังไว้ก่อนห้ามโต้เถียงหรือนึกเหยียดหยามด้วยความจริงใจ",
+  "ร้านอาหารไทยโบราณใกล้กับทางไปสวนสาธารณะมีนักธุรกิจและประชาชนทั่วไปในชุมชนต่าง ๆ ย่านสวนหลวง ไปใช้บริการกันมากมายทุกวัน เพราะมีอาหารทะเลรสชาติอร่อยดีมากมีมากมายหลายชนิดน่ารับประทานดี",
+  "การที่เราจะมองว่าใครเป็นคนดี มีคุณธรรม ต้องดูกันนาน ๆ จึงเป็นการยากที่เราจะเลือกคนดีเข้าสมาคม การใช้เวลาเพียงช่วงเวลาเล็กน้อย บางทีเป็นการเสี่ยงเหมือนกัน แต่ว่าเมื่อเราจะเสี่ยงก็ต้องเสี่ยงอย่างมีหลักการ โดยเราต้องยึดเอาความดีของเราเป็นหลัก ถ้าเราเป็นคนดีมีคุณธรรมสะสมเอาไว้มาก หรือถ้าทุกคนในชาติได้สั่งสมความดีและคุณธรรมเอาไว้ กระแสแห่งความดีนั่นแหละจะดลบันดาลให้เราได้พบปะแต่คนดี มีคุณธรรม ที่แท้จริง",
+];
+
+let sentSequence = [];
+let sentIdx = 0;
+let sentTypedPos = 0;
+let sentCorrectCount = 0, sentWrongCharCount = 0, sentWrongShiftCount = 0;
+const sentDownCodes = new Set();
+
+function sentCurrentText() { return sentSequence[sentIdx]; }
+function sentCurrentChars() { return Array.from(sentCurrentText()); }
+
+function sentRenderDisplay() {
+  const el = document.getElementById('sent-target-text');
+  const chars = sentCurrentChars();
+  el.innerHTML = chars.map((c, i) => {
+    const cls = i < sentTypedPos ? 'typed' : (i === sentTypedPos ? 'current' : 'pending');
+    const toneHigh = (TONE_MARKS.includes(c) && i > 0 && UPPER_VOWELS.includes(chars[i - 1])) ? ' tone-high' : '';
+    const shown = c === ' ' ? '&nbsp;' : c;
+    return `<span class="ch ${cls}${toneHigh}" data-i="${i}">${shown}</span>`;
+  }).join('');
+}
+
+function sentHighlightCurrentKey() {
+  document.getElementById('sent-shift-left').classList.remove('required');
+  document.getElementById('sent-shift-right').classList.remove('required');
+
+  const chars = sentCurrentChars();
+  if (sentTypedPos >= chars.length) return;
+  const c = chars[sentTypedPos];
+  if (CHAR_INFO[c]) {
+    document.getElementById('sent-shift-left').classList.toggle('required', CHAR_INFO[c].shiftSide === 'left');
+    document.getElementById('sent-shift-right').classList.toggle('required', CHAR_INFO[c].shiftSide === 'right');
+  }
+}
+
+function sentRenderTarget() {
+  sentTypedPos = 0;
+  sentRenderDisplay();
+  sentHighlightCurrentKey();
+  document.getElementById('sent-category-label').textContent = `ประโยคที่ ${sentIdx + 1}`;
+  document.getElementById('sent-stat-progress').textContent = `${sentIdx}/${sentSequence.length}`;
+}
+
+function sentSetMessage(text, cls) {
+  const m = document.getElementById('sent-message');
+  m.textContent = text;
+  m.className = 'msg ' + cls;
+}
+
+function sentFlash(cls) {
+  const el = document.getElementById('sent-target-text');
+  el.classList.remove('flash-correct', 'flash-wrong');
+  void el.offsetWidth;
+  el.classList.add(cls);
+  setTimeout(() => el.classList.remove(cls), 300);
+}
+
+function sentShakeCurrentChar() {
+  const el = document.querySelector(`#sent-target-text .ch[data-i="${sentTypedPos}"]`);
+  if (!el) return;
+  el.classList.remove('shake');
+  void el.offsetWidth;
+  el.classList.add('shake');
+}
+
+function sentUpdateStats() {
+  document.getElementById('sent-stat-correct').textContent = sentCorrectCount;
+  document.getElementById('sent-stat-wrongchar').textContent = sentWrongCharCount;
+  document.getElementById('sent-stat-wrongshift').textContent = sentWrongShiftCount;
+  const total = sentCorrectCount + sentWrongCharCount + sentWrongShiftCount;
+  const pct = total === 0 ? 0 : (sentCorrectCount / total) * 100;
+  document.getElementById('sent-stat-percent').textContent = pct.toFixed(1) + '%';
+}
+
+function sentFinishGame() {
+  document.getElementById('sent-category-label').textContent = '';
+  document.getElementById('sent-stat-progress').textContent = `${sentSequence.length}/${sentSequence.length}`;
+  document.getElementById('sent-target-text').innerHTML = '🎉 พิมพ์ครบทุกประโยคแล้ว!';
+  sentSetMessage('เก่งมาก! ฝึกครบทุกประโยคแล้ว กด "เริ่มใหม่" เพื่อฝึกอีกรอบ', 'ok');
+  document.getElementById('sent-shift-left').classList.remove('required');
+  document.getElementById('sent-shift-right').classList.remove('required');
+}
+
+function sentNextSentence() {
+  sentIdx++;
+  if (sentIdx >= sentSequence.length) { sentFinishGame(); return; }
+  sentRenderTarget();
+  sentSetMessage('พิมพ์ประโยคถัดไปได้เลย', 'info');
+}
+
+function sentHandleAttempt(producedChar, shiftHeld) {
+  const chars = sentCurrentChars();
+  const expected = chars[sentTypedPos];
+
+  if (producedChar !== expected) {
+    sentWrongCharCount++;
+    sentFlash('flash-wrong');
+    sentShakeCurrentChar();
+    const expectedLabel = expected === ' ' ? 'เว้นวรรค (Space)' : `"${expected}"`;
+    sentSetMessage(`พิมพ์ผิด! ตัวถัดไปที่ต้องพิมพ์คือ ${expectedLabel}`, 'bad');
+    sentUpdateStats();
+    return;
+  }
+
+  const info = CHAR_INFO[expected];
+  if (info) {
+    const usedSide = shiftHeld.left && shiftHeld.right ? 'both'
+      : shiftHeld.left ? 'left'
+      : shiftHeld.right ? 'right' : 'none';
+    if (usedSide !== info.shiftSide) {
+      sentWrongShiftCount++;
+      sentFlash('flash-wrong');
+      sentShakeCurrentChar();
+      const wantSide = info.shiftSide === 'left' ? 'ซ้าย' : 'ขวา';
+      sentSetMessage(`ตัวอักษรถูก แต่กด Shift ผิดข้าง! ต้องใช้ Shift ${wantSide} เท่านั้น`, 'bad');
+      sentUpdateStats();
+      return;
+    }
+  }
+
+  sentCorrectCount++;
+  sentTypedPos++;
+  sentUpdateStats();
+
+  if (sentTypedPos >= chars.length) {
+    sentRenderDisplay();
+    sentFlash('flash-correct');
+    sentSetMessage('ถูกต้อง! จบประโยคนี้แล้ว', 'ok');
+    setTimeout(sentNextSentence, 350);
+  } else {
+    sentRenderDisplay();
+    sentHighlightCurrentKey();
+  }
+}
+
+const targetTextEl = document.getElementById('sent-target-text');
+
+['click', 'touchstart'].forEach(evt => {
+  targetTextEl.addEventListener(evt, () => activateTypingTarget('sentence', targetTextEl), { passive: true });
+});
+
+document.addEventListener('keydown', (e) => {
+  if (activeTypingTarget !== 'sentence') return;
+  if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') {
+    sentDownCodes.add(e.code);
+    document.getElementById('sent-shift-left').classList.toggle('held', sentDownCodes.has('ShiftLeft'));
+    document.getElementById('sent-shift-right').classList.toggle('held', sentDownCodes.has('ShiftRight'));
+    return;
+  }
+  if (e.key.length !== 1) return;
+  if (sentIdx >= sentSequence.length) return;
+
+  const shiftHeld = { left: sentDownCodes.has('ShiftLeft'), right: sentDownCodes.has('ShiftRight') };
+  sentHandleAttempt(e.key, shiftHeld);
+  e.preventDefault();
+});
+
+document.addEventListener('keyup', (e) => {
+  if (activeTypingTarget !== 'sentence') return;
+  if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') {
+    sentDownCodes.delete(e.code);
+    document.getElementById('sent-shift-left').classList.toggle('held', sentDownCodes.has('ShiftLeft'));
+    document.getElementById('sent-shift-right').classList.toggle('held', sentDownCodes.has('ShiftRight'));
+  }
+});
+
+document.getElementById('sent-restart').addEventListener('click', () => {
+  startSentenceGame();
+  activateTypingTarget('sentence', targetTextEl);
+});
+
+// Keep sentences in their original numbered order (1-10) every round, so
+// they stay clearly separated like the word categories in exercise 1.
+function buildSentenceSequence() {
+  return [...SENTENCES];
+}
+
+function startSentenceGame() {
+  sentSequence = buildSentenceSequence();
+  sentIdx = 0;
+  sentCorrectCount = 0; sentWrongCharCount = 0; sentWrongShiftCount = 0;
+  sentUpdateStats();
+  sentRenderTarget();
+  sentSetMessage('คลิกที่กรอบประโยคด้านบน แล้วพิมพ์ได้เลย (ต้องสลับแป้นพิมพ์เป็นภาษาไทยก่อน)', 'info');
+}
+
+// ---------- Exercise 1: single-character timed drill ----------
+// Only these 7 characters are drilled here (subset of TARGETS/CHAR_INFO,
+// which already has the finger/shiftSide info for each).
+const CHAR_SINGLE_LIST = ['โ', 'ฑ', 'ธ', '๋', '๊', 'ณ', 'ษ'];
+const CHAR_ROUND_SECONDS = 60;
+
+let charTimeLeft = CHAR_ROUND_SECONDS;
+let charTimerInterval = null;
+let charStarted = false; // becomes true on the first keystroke, which starts the countdown
+let charRunning = false; // true while a round is accepting input
+let charCurrent = null;
+let charCorrect = 0, charWrongChar = 0, charWrongShift = 0;
+const charDownCodes = new Set();
+
+// Pick a random target different from the previous one, so it never repeats
+// back-to-back.
+function charPickNext(prev) {
+  const candidates = CHAR_SINGLE_LIST.filter(c => c !== prev);
+  return candidates[Math.floor(Math.random() * candidates.length)];
+}
+
+function charRenderTarget() {
+  document.getElementById('char-target').textContent = charCurrent;
+  charHighlightKey();
+}
+
+function charHighlightKey() {
+  document.getElementById('char-shift-left').classList.remove('required');
+  document.getElementById('char-shift-right').classList.remove('required');
+  const info = CHAR_INFO[charCurrent];
+  if (info) {
+    document.getElementById('char-shift-left').classList.toggle('required', info.shiftSide === 'left');
+    document.getElementById('char-shift-right').classList.toggle('required', info.shiftSide === 'right');
+  }
+}
+
+function charSetMessage(text, cls) {
+  const m = document.getElementById('char-message');
+  m.textContent = text;
+  m.className = 'msg ' + cls;
+}
+
+function charFlash(cls) {
+  const el = document.getElementById('char-target');
+  el.classList.remove('flash-correct', 'flash-wrong');
+  void el.offsetWidth;
+  el.classList.add(cls);
+  setTimeout(() => el.classList.remove(cls), 300);
+}
+
+function charShake() {
+  const el = document.getElementById('char-target');
+  el.classList.remove('shake');
+  void el.offsetWidth;
+  el.classList.add('shake');
+}
+
+function charUpdateStats() {
+  document.getElementById('char-stat-correct').textContent = charCorrect;
+  document.getElementById('char-stat-wrongchar').textContent = charWrongChar;
+  document.getElementById('char-stat-wrongshift').textContent = charWrongShift;
+  const total = charCorrect + charWrongChar + charWrongShift;
+  const pct = total === 0 ? 0 : (charCorrect / total) * 100;
+  document.getElementById('char-stat-percent').textContent = pct.toFixed(1) + '%';
+}
+
+function charUpdateTimerDisplay() {
+  document.getElementById('char-timer').textContent = `${charTimeLeft} วินาที`;
+}
+
+function charTick() {
+  charTimeLeft--;
+  charUpdateTimerDisplay();
+  if (charTimeLeft <= 0) charEndRound();
+}
+
+function charEndRound() {
+  charRunning = false;
+  if (charTimerInterval) { clearInterval(charTimerInterval); charTimerInterval = null; }
+  document.getElementById('char-shift-left').classList.remove('required');
+  document.getElementById('char-shift-right').classList.remove('required');
+  document.getElementById('char-target').textContent = '⏰';
+  charSetMessage(`หมดเวลา! พิมพ์ถูก ${charCorrect} ตัวใน 1 นาที กด "เริ่มใหม่" เพื่อฝึกอีกรอบ`, 'ok');
+}
+
+function charHandleAttempt(producedChar, shiftHeld) {
+  if (producedChar !== charCurrent) {
+    charWrongChar++;
+    charFlash('flash-wrong');
+    charShake();
+    charSetMessage(`พิมพ์ผิด! ตัวที่ต้องพิมพ์คือ "${charCurrent}"`, 'bad');
+    charUpdateStats();
+    return;
+  }
+
+  const info = CHAR_INFO[charCurrent];
+  if (info) {
+    const usedSide = shiftHeld.left && shiftHeld.right ? 'both'
+      : shiftHeld.left ? 'left'
+      : shiftHeld.right ? 'right' : 'none';
+    if (usedSide !== info.shiftSide) {
+      charWrongShift++;
+      charFlash('flash-wrong');
+      charShake();
+      const wantSide = info.shiftSide === 'left' ? 'ซ้าย' : 'ขวา';
+      charSetMessage(`ตัวอักษรถูก แต่กด Shift ผิดข้าง! ต้องใช้ Shift ${wantSide} เท่านั้น`, 'bad');
+      charUpdateStats();
+      return;
+    }
+  }
+
+  charCorrect++;
+  charUpdateStats();
+  charFlash('flash-correct');
+  charSetMessage('ถูกต้อง!', 'ok');
+  charCurrent = charPickNext(charCurrent);
+  charRenderTarget();
+}
+
+const targetCharEl = document.getElementById('char-target');
+
+['click', 'touchstart'].forEach(evt => {
+  targetCharEl.addEventListener(evt, () => activateTypingTarget('char', targetCharEl), { passive: true });
+});
+
+document.addEventListener('keydown', (e) => {
+  if (activeTypingTarget !== 'char') return;
+  if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') {
+    charDownCodes.add(e.code);
+    document.getElementById('char-shift-left').classList.toggle('held', charDownCodes.has('ShiftLeft'));
+    document.getElementById('char-shift-right').classList.toggle('held', charDownCodes.has('ShiftRight'));
+    return;
+  }
+  if (e.key.length !== 1) return;
+  if (!charRunning) return;
+
+  if (!charStarted) {
+    charStarted = true;
+    charStartTimer();
+  }
+
+  const shiftHeld = { left: charDownCodes.has('ShiftLeft'), right: charDownCodes.has('ShiftRight') };
+  charHandleAttempt(e.key, shiftHeld);
+  e.preventDefault();
+});
+
+document.addEventListener('keyup', (e) => {
+  if (activeTypingTarget !== 'char') return;
+  if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') {
+    charDownCodes.delete(e.code);
+    document.getElementById('char-shift-left').classList.toggle('held', charDownCodes.has('ShiftLeft'));
+    document.getElementById('char-shift-right').classList.toggle('held', charDownCodes.has('ShiftRight'));
+  }
+});
+
+document.getElementById('char-restart').addEventListener('click', () => {
+  startCharGame();
+  activateTypingTarget('char', targetCharEl);
+});
+
+function charStartTimer() {
+  if (charTimerInterval) clearInterval(charTimerInterval);
+  charTimerInterval = setInterval(charTick, 1000);
+}
+
+function startCharGame() {
+  if (charTimerInterval) { clearInterval(charTimerInterval); charTimerInterval = null; }
+  charTimeLeft = CHAR_ROUND_SECONDS;
+  charStarted = false;
+  charRunning = true;
+  charCorrect = 0; charWrongChar = 0; charWrongShift = 0;
+  charUpdateStats();
+  charUpdateTimerDisplay();
+  charCurrent = CHAR_SINGLE_LIST[Math.floor(Math.random() * CHAR_SINGLE_LIST.length)];
+  charRenderTarget();
+  charSetMessage('คลิกที่กรอบตัวอักษรด้านบน แล้วเริ่มพิมพ์ได้เลย (จะเริ่มจับเวลา 1 นาทีทันทีที่พิมพ์ตัวแรก)', 'info');
+}
+
+buildRefTable();
+buildKeyboard();
+startGame();
+
+buildKeyboardInto('sent-row0', 'sent-row1', 'sent-row2', 'sent-row3-mid');
+startSentenceGame();
+
+buildKeyboardInto('char-row0', 'char-row1', 'char-row2', 'char-row3-mid');
+startCharGame();
+</script>
+
+<script>
+/* =====================================================================
+   ระบบล็อกอิน + โหมดครูผู้สอน + ซิงค์ผลการพิมพ์แบบเรียลไทม์ (Firebase)
+   + ส่งผลสรุปไปเก็บที่ Google Sheet เมื่อพิมพ์แบบฝึกแต่ละแบบเสร็จ
+
+   ***ต้องตั้งค่า 2 จุดก่อนใช้งานจริง***
+   1) FIREBASE_CONFIG ด้านล่าง -> ใส่ค่าจากโปรเจกต์ Firebase ของคุณ
+      (Firebase console > Project settings > SDK setup and configuration)
+      และเปิดใช้ Realtime Database (ตั้งกฎอ่าน/เขียนตามความเหมาะสม)
+   2) GOOGLE_SHEET_WEBAPP_URL -> URL ของ Google Apps Script ที่ deploy เป็น
+      Web App (ดูโค้ด Apps Script ตัวอย่างที่แนบมาให้แยกต่างหาก)
+   ===================================================================== */
+
+const TEACHER_CODE = '2516';
+
+const FIREBASE_CONFIG = {
+  apiKey: "AIzaSyBRzFC8V-mWRxQpMUIkEj1DoPmNeIhp0cc",
+  authDomain: "classroom-krukanidtha.firebaseapp.com",
+  databaseURL: "https://classroom-krukanidtha-default-rtdb.asia-southeast1.firebasedatabase.app",
+  projectId: "classroom-krukanidtha",
+  storageBucket: "classroom-krukanidtha.firebasestorage.app",
+  messagingSenderId: "290984354495",
+  appId: "1:290984354495:web:32ede11ed89c86bab5dc0a"
+};
+
+const GOOGLE_SHEET_WEBAPP_URL = "https://script.google.com/macros/s/AKfycbyGyKNJDxVq78tTjJTuWftpDVZF6XljF7ZP7Oi29NYfAluHOT23XbamCsisIvkVeKkv/exec";
+
+const EXERCISE_LABELS = { char: 'แบบฝึกที่ 1 (ตัวอักษร)', word: 'แบบฝึกที่ 2 (คำ)', sentence: 'แบบฝึกที่ 3 (ประโยค)' };
+
+let fbApp = null, fbDb = null, fbReady = false;
+try {
+  fbApp = firebase.initializeApp(FIREBASE_CONFIG);
+  fbDb = firebase.database();
+  fbReady = true;
+} catch (err) {
+  console.warn('Firebase ยังไม่ได้ตั้งค่า (ใส่ FIREBASE_CONFIG ก่อนใช้งานจริง):', err);
+}
+
+let session = null; // {sessionId, studentId, firstName, lastName}
+let sessionRef = null;
+
+function loadSavedSession() {
+  try { return JSON.parse(localStorage.getItem('typing_session') || 'null'); } catch(e) { return null; }
+}
+function saveSession(s) { localStorage.setItem('typing_session', JSON.stringify(s)); }
+function clearSavedSession() { localStorage.removeItem('typing_session'); }
+
+function switchLoginTab(which) {
+  document.getElementById('tabStudent').classList.toggle('active', which === 'student');
+  document.getElementById('tabTeacher').classList.toggle('active', which === 'teacher');
+  document.getElementById('paneStudent').classList.toggle('active', which === 'student');
+  document.getElementById('paneTeacher').classList.toggle('active', which === 'teacher');
+  document.getElementById('loginError').textContent = '';
+}
+
+function showLoginError(msg) { document.getElementById('loginError').textContent = msg; }
+
+function doStudentLogin() {
+  const studentId = document.getElementById('inStudentId').value.trim();
+  const firstName = document.getElementById('inFirstName').value.trim();
+  const lastName = document.getElementById('inLastName').value.trim();
+  if (!studentId || !firstName || !lastName) {
+    showLoginError('กรุณากรอกรหัสประจำตัวนักเรียน ชื่อ และนามสกุลให้ครบ');
+    return;
+  }
+  const sessionId = 'sess_' + studentId + '_' + Date.now().toString(36);
+  session = { sessionId, studentId, firstName, lastName };
+  saveSession(session);
+  enterStudentApp();
+}
+
+function doTeacherLogin() {
+  const code = document.getElementById('inTeacherCode').value.trim();
+  if (code !== TEACHER_CODE) {
+    showLoginError('รหัสผ่านไม่ถูกต้อง');
+    return;
+  }
+  saveSession({ role: 'teacher' });
+  enterTeacherApp();
+}
+
+function doLogout() {
+  if (sessionRef) {
+    sessionRef.onDisconnect().cancel();
+    sessionRef.update({ status: 'offline', currentExercise: null }).catch(()=>{});
+  }
+  clearSavedSession();
+  session = null;
+  if (teacherListenerRef) { teacherListenerRef.off(); teacherListenerRef = null; }
+  document.getElementById('studentApp').style.display = 'none';
+  document.getElementById('teacherDashboard').style.display = 'none';
+  document.getElementById('loginScreen').style.display = 'flex';
+  document.getElementById('inTeacherCode').value = '';
+}
+
+function enterStudentApp() {
+  document.getElementById('loginScreen').style.display = 'none';
+  document.getElementById('teacherDashboard').style.display = 'none';
+  document.getElementById('studentApp').style.display = 'block';
+  document.getElementById('topbarWho').innerHTML =
+    `${session.firstName} ${session.lastName}<span>รหัสนักเรียน: ${session.studentId}</span>`;
+  setupPresence();
+}
+
+function enterTeacherApp() {
+  document.getElementById('loginScreen').style.display = 'none';
+  document.getElementById('studentApp').style.display = 'none';
+  document.getElementById('teacherDashboard').style.display = 'block';
+  setupTeacherListener();
+}
+
+/* ---------------- Presence + live sync (student side) ---------------- */
+
+function setupPresence() {
+  if (!fbReady) { document.getElementById('syncDot').classList.add('off'); return; }
+  sessionRef = fbDb.ref('sessions/' + session.sessionId);
+  const base = {
+    studentId: session.studentId,
+    firstName: session.firstName,
+    lastName: session.lastName,
+    status: 'online',
+    currentExercise: null,
+    lastActive: firebase.database.ServerValue.TIMESTAMP
+  };
+  sessionRef.update(base).then(() => {
+    document.getElementById('syncDot').classList.remove('off');
+  }).catch(() => document.getElementById('syncDot').classList.add('off'));
+
+  sessionRef.onDisconnect().update({ status: 'offline', currentExercise: null });
+
+  // heartbeat so the teacher dashboard can tell an idle-but-open tab from a closed one
+  setInterval(() => {
+    if (sessionRef) sessionRef.update({ status: 'online', lastActive: firebase.database.ServerValue.TIMESTAMP }).catch(()=>{});
+  }, 10000);
+}
+
+function setCurrentExercise(key) {
+  if (sessionRef) sessionRef.update({ currentExercise: key, status: 'online', lastActive: firebase.database.ServerValue.TIMESTAMP }).catch(()=>{});
+}
+
+// Reads whatever is currently on screen for one of the 3 exercises (no need
+// to touch the original game variables — just read the same stat elements
+// the page already displays).
+function readLiveStats(prefix) {
+  const g = (id) => { const el = document.getElementById(id); return el ? el.textContent : ''; };
+  const progress = g(prefix + 'stat-progress') || '0/0';
+  return {
+    correct: parseInt(g(prefix + 'stat-correct')) || 0,
+    wrongChar: parseInt(g(prefix + 'stat-wrongchar')) || 0,
+    wrongShift: parseInt(g(prefix + 'stat-wrongshift')) || 0,
+    percent: g(prefix + 'stat-percent') || '0%',
+    progress
+  };
+}
+
+let liveSyncTimer = null;
+function pushLiveStats() {
+  if (!sessionRef) return;
+  if (liveSyncTimer) return; // throttle: at most ~4 writes/sec
+  liveSyncTimer = setTimeout(() => { liveSyncTimer = null; }, 250);
+  sessionRef.update({
+    liveStats: {
+      char: readLiveStats('char-'),
+      word: readLiveStats(''),
+      sentence: readLiveStats('sent-')
+    },
+    lastActive: firebase.database.ServerValue.TIMESTAMP
+  }).catch(()=>{});
+}
+
+// Watch the stat number elements for changes (no edits needed to the
+// original game logic) and push a live update whenever any of them change.
+['char-stat-correct','char-stat-wrongchar','char-stat-wrongshift','char-stat-percent',
+ 'stat-correct','stat-wrongchar','stat-wrongshift','stat-percent','stat-progress',
+ 'sent-stat-correct','sent-stat-wrongchar','sent-stat-wrongshift','sent-stat-percent','sent-stat-progress']
+.forEach(id => {
+  const el = document.getElementById(id);
+  if (!el) return;
+  new MutationObserver(pushLiveStats).observe(el, { childList: true, characterData: true, subtree: true });
+});
+
+// Track which exercise the student is actively typing in.
+document.getElementById('char-target').addEventListener('focus', () => setCurrentExercise('char'));
+document.getElementById('target-word').addEventListener('focus', () => setCurrentExercise('word'));
+document.getElementById('sent-target-text').addEventListener('focus', () => setCurrentExercise('sentence'));
+
+/* ---------------- Completion reporting (student side) ---------------- */
+
+function reportCompletion(exerciseKey) {
+  const stats = readLiveStats(exerciseKey === 'char' ? 'char-' : exerciseKey === 'sentence' ? 'sent-' : '');
+  const payload = {
+    timestamp: new Date().toISOString(),
+    studentId: session.studentId,
+    firstName: session.firstName,
+    lastName: session.lastName,
+    exercise: exerciseKey,
+    exerciseLabel: EXERCISE_LABELS[exerciseKey],
+    correct: stats.correct,
+    wrongChar: stats.wrongChar,
+    wrongShift: stats.wrongShift,
+    percent: stats.percent,
+    progress: stats.progress
+  };
+
+  // 1) Save into Firebase so the teacher's realtime dashboard shows it immediately
+  if (sessionRef) {
+    sessionRef.child('results/' + exerciseKey).set({ ...payload, savedAt: firebase.database.ServerValue.TIMESTAMP }).catch(()=>{});
+  }
+
+  // 2) Send to Google Sheet (fire-and-forget; Apps Script Web Apps generally
+  // don't return CORS headers, so we use no-cors and don't read the response)
+  if (GOOGLE_SHEET_WEBAPP_URL && GOOGLE_SHEET_WEBAPP_URL.indexOf('YOUR_DEPLOYMENT_ID') === -1) {
+    fetch(GOOGLE_SHEET_WEBAPP_URL, {
+      method: 'POST',
+      mode: 'no-cors',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify(payload)
+    }).catch(err => console.warn('ส่งข้อมูลไป Google Sheet ไม่สำเร็จ:', err));
+  }
+}
+
+// Wrap the three existing "finish" functions instead of editing their body,
+// so the original game logic in the script above stays untouched.
+const _origFinishGame = finishGame;
+finishGame = function () { _origFinishGame(); reportCompletion('word'); };
+
+const _origSentFinishGame = sentFinishGame;
+sentFinishGame = function () { _origSentFinishGame(); reportCompletion('sentence'); };
+
+const _origCharEndRound = charEndRound;
+charEndRound = function () { _origCharEndRound(); reportCompletion('char'); };
+
+/* ---------------- Teacher dashboard ---------------- */
+
+let teacherListenerRef = null;
+
+function setupTeacherListener() {
+  if (!fbReady) {
+    document.getElementById('teacherTableBody').innerHTML =
+      '<tr class="empty-row"><td colspan="10">ยังไม่ได้ตั้งค่า Firebase (ใส่ FIREBASE_CONFIG ในโค้ดก่อนใช้งานจริง)</td></tr>';
+    return;
+  }
+  teacherListenerRef = fbDb.ref('sessions');
+  teacherListenerRef.on('value', (snap) => {
+    renderTeacherTable(snap.val() || {});
+  });
+}
+
+function renderTeacherTable(sessions) {
+  const rows = Object.values(sessions);
+  const body = document.getElementById('teacherTableBody');
+  const onlineCount = rows.filter(r => r.status === 'online').length;
+  const doneCount = rows.filter(r => r.results && Object.keys(r.results).length > 0).length;
+
+  document.getElementById('tsumOnline').textContent = onlineCount;
+  document.getElementById('tsumTotal').textContent = rows.length;
+  document.getElementById('tsumDone').textContent = doneCount;
+
+  if (rows.length === 0) {
+    body.innerHTML = '<tr class="empty-row"><td colspan="10">ยังไม่มีนักเรียนเข้าสู่ระบบ</td></tr>';
+    return;
+  }
+
+  // online students first, then by name
+  rows.sort((a, b) => {
+    if ((a.status === 'online') !== (b.status === 'online')) return a.status === 'online' ? -1 : 1;
+    return (a.firstName || '').localeCompare(b.firstName || '', 'th');
+  });
+
+  body.innerHTML = rows.map(r => {
+    const isOnline = r.status === 'online';
+    const exKey = r.currentExercise;
+    const exLabel = exKey ? EXERCISE_LABELS[exKey] : 'ยังไม่ได้เริ่ม';
+    const live = (r.liveStats && exKey) ? r.liveStats[exKey] : null;
+    const results = r.results || {};
+
+    const badges = ['char', 'word', 'sentence'].map(k => {
+      const done = !!results[k];
+      const label = k === 'char' ? 'แบบฝึก 1' : k === 'word' ? 'แบบฝึก 2' : 'แบบฝึก 3';
+      return `<span class="${done ? 'done' : ''}">${label}${done ? ' ✓' + results[k].percent : ''}</span>`;
+    }).join('');
+
+    const pctNum = live ? parseFloat(live.percent) || 0 : 0;
+
+    return `<tr>
+      <td><span class="status-pill ${isOnline ? 'online' : 'offline'}">${isOnline ? '● ออนไลน์' : '○ ออฟไลน์'}</span></td>
+      <td>${escapeHtml((r.firstName||'') + ' ' + (r.lastName||''))}</td>
+      <td>${escapeHtml(r.studentId||'')}</td>
+      <td><span class="ex-pill ${exKey ? '' : 'idle'}">${exLabel}</span></td>
+      <td>${live ? escapeHtml(live.progress) : '—'}</td>
+      <td>${live ? live.correct : '—'}</td>
+      <td>${live ? live.wrongChar : '—'}</td>
+      <td>${live ? live.wrongShift : '—'}</td>
+      <td>
+        ${live ? `<div class="mini-bar-wrap"><div class="mini-bar" style="width:${Math.min(pctNum,100)}%"></div></div><div style="font-size:0.75rem;color:#64748b;margin-top:2px;">${live.percent}</div>` : '—'}
+      </td>
+      <td class="result-badges">${badges}</td>
+    </tr>`;
+  }).join('');
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+function teacherClearAll() {
+  if (!fbReady) return;
+  if (!confirm('ต้องการล้างข้อมูลนักเรียนทั้งหมดในระบบเรียลไทม์หรือไม่? (ผลที่ส่งไป Google Sheet แล้วจะไม่ถูกลบ)')) return;
+  fbDb.ref('sessions').remove();
+}
+
+/* ---------------- Boot: resume saved session if any ---------------- */
+
+(function boot() {
+  const saved = loadSavedSession();
+  if (saved && saved.role === 'teacher') {
+    session = saved;
+    enterTeacherApp();
+  } else if (saved && saved.studentId) {
+    session = saved;
+    enterStudentApp();
+  }
+})();
+</script>
+</body>
+</html>
